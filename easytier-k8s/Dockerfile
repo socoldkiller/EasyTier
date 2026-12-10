@@ -1,5 +1,7 @@
 # Stage 1: Minimal Alpine runtime base
 FROM alpine:3.21 AS runtime-base
+LABEL org.opencontainers.image.source="https://github.com/socoldkiller/EasyTier"
+LABEL org.opencontainers.image.description="Minimal EasyTier Kubernetes Operator"
 RUN apk add --no-cache ca-certificates tzdata tini iptables ip6tables nftables
 
 # Stage 2 (CI target): Package prebuilt static musl binaries from native GitHub Actions runners

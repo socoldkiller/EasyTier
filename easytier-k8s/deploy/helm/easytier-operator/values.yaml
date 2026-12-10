@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/icewhaletech/easytier-k8s
+  repository: ghcr.io/socoldkiller/easytier-k8s
   tag: latest
   pullPolicy: IfNotPresent
 

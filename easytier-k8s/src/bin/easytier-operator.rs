@@ -45,7 +45,7 @@ struct Cli {
     #[arg(
         long,
         env = "PROXY_IMAGE",
-        default_value = "ghcr.io/icewhaletech/easytier-k8s:latest"
+        default_value = "ghcr.io/socoldkiller/easytier-k8s:latest"
     )]
     proxy_image: String,
 

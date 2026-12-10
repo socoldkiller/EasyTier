@@ -2,7 +2,7 @@
 
 [English](#english) | [简体中文](#简体中文) | [中文独立文档](./README_CN.md)
 
-[![EasyTier K8s Operator Docker](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml/badge.svg)](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml)
+[![EasyTier K8s Operator Docker](https://github.com/socoldkiller/EasyTier/actions/workflows/k8s-operator.yml/badge.svg)](https://github.com/socoldkiller/EasyTier/actions/workflows/k8s-operator.yml)
 
 ---
 
@@ -20,7 +20,7 @@
 
 ### Single-Binary Architecture
 
-A single container image (`ghcr.io/icewhaletech/easytier-k8s:latest`, multi-arch `linux/amd64` & `linux/arm64`) ships one binary `easytier-operator` plus `easytier-cli` for debugging:
+A single container image (`ghcr.io/socoldkiller/easytier-k8s:latest`, multi-arch `linux/amd64` & `linux/arm64`) ships one binary `easytier-operator` plus `easytier-cli` for debugging:
 
 - **`easytier-operator run`**: Runs the `Connector` and `Service` controllers with dual control-plane auth modes:
   - `static` (default, decentralized): Reads `network_name` + `network_secret` / `credential` and bootstrap `peers` from a Kubernetes Secret.
@@ -38,7 +38,7 @@ A single container image (`ghcr.io/icewhaletech/easytier-k8s:latest`, multi-arch
 ```bash
 helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-operator \
   --namespace easytier-system --create-namespace \
-  --set image.repository=ghcr.io/icewhaletech/easytier-k8s \
+  --set image.repository=ghcr.io/socoldkiller/easytier-k8s \
   --set image.tag=latest \
   --set auth.mode=static \
   --set auth.static.networkName=my-k8s-mesh \
@@ -52,7 +52,7 @@ helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-ope
 ```bash
 helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-operator \
   --namespace easytier-system --create-namespace \
-  --set image.repository=ghcr.io/icewhaletech/easytier-k8s \
+  --set image.repository=ghcr.io/socoldkiller/easytier-k8s \
   --set image.tag=latest \
   --set auth.mode=central-web \
   --set auth.centralWeb.baseUrl=http://easytier-web.easytier-system.svc.cluster.local:11211 \
@@ -171,7 +171,7 @@ kubectl get cn -o wide
 
 ### 单二进制架构
 
-官方容器镜像（`ghcr.io/icewhaletech/easytier-k8s:latest`，原生支持 `linux/amd64` 与 `linux/arm64`）仅包含单个二进制 `easytier-operator` 以及排障用的 `easytier-cli`：
+官方容器镜像（`ghcr.io/socoldkiller/easytier-k8s:latest`，原生支持 `linux/amd64` 与 `linux/arm64`）仅包含单个二进制 `easytier-operator` 以及排障用的 `easytier-cli`：
 
 - **`easytier-operator run`**：运行 `Connector` 和 `Service` 两个控制器，支持两种控制面认证模式：
   - `static`（默认，去中心化）：读取 K8s Secret 中的 `network_name` + `network_secret` / `credential` 与对等节点地址。
@@ -189,7 +189,7 @@ kubectl get cn -o wide
 ```bash
 helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-operator \
   --namespace easytier-system --create-namespace \
-  --set image.repository=ghcr.io/icewhaletech/easytier-k8s \
+  --set image.repository=ghcr.io/socoldkiller/easytier-k8s \
   --set image.tag=latest \
   --set auth.mode=static \
   --set auth.static.networkName=my-k8s-mesh \
@@ -203,7 +203,7 @@ helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-ope
 ```bash
 helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-operator \
   --namespace easytier-system --create-namespace \
-  --set image.repository=ghcr.io/icewhaletech/easytier-k8s \
+  --set image.repository=ghcr.io/socoldkiller/easytier-k8s \
   --set image.tag=latest \
   --set auth.mode=central-web \
   --set auth.centralWeb.baseUrl=http://easytier-web.easytier-system.svc.cluster.local:11211 \

@@ -7,7 +7,7 @@
 [![GitHub Core Actions](https://github.com/EasyTier/EasyTier/actions/workflows/core.yml/badge.svg)](https://github.com/EasyTier/EasyTier/actions/workflows/core.yml)
 [![GitHub GUI Actions](https://github.com/EasyTier/EasyTier/actions/workflows/gui.yml/badge.svg)](https://github.com/EasyTier/EasyTier/actions/workflows/gui.yml)
 [![GitHub Test Actions](https://github.com/EasyTier/EasyTier/actions/workflows/test.yml/badge.svg)](https://github.com/EasyTier/EasyTier/actions/workflows/test.yml)
-[![EasyTier K8s Operator Docker](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml/badge.svg)](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml)
+[![EasyTier K8s Operator Docker](https://github.com/socoldkiller/EasyTier/actions/workflows/k8s-operator.yml/badge.svg)](https://github.com/socoldkiller/EasyTier/actions/workflows/k8s-operator.yml)
 [<img src="https://devin.ai/assets/askdeepwiki.png" alt="Ask DeepWiki" height="20"/>](https://deepwiki.com/EasyTier/EasyTier)
 
 [简体中文](/README_CN.md) | [English](/README.md)
@@ -54,7 +54,7 @@ Linux（推荐）：
 curl -fsSL "https://github.com/EasyTier/EasyTier/blob/main/script/install.sh?raw=true" | sudo bash -s install
 ```
 
-Kubernetes Operator（`easytier-k8s`，GHCR 镜像 `ghcr.io/icewhaletech/easytier-k8s:latest`）：
+Kubernetes Operator（`easytier-k8s`，GHCR 镜像 `ghcr.io/socoldkiller/easytier-k8s:latest`）：
 参考 [easytier-k8s/README_CN.md](./easytier-k8s/README_CN.md)（[English](./easytier-k8s/README.md)）进行 Helm 部署、L4 Service Ingress/Egress 暴露与 `Connector` 子网路由配置。
 
 Homebrew（MacOS/Linux）：

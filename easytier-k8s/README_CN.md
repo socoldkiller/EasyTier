@@ -2,7 +2,7 @@
 
 [简体中文](./README_CN.md) | [English](./README.md)
 
-[![EasyTier K8s Operator Docker](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml/badge.svg)](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml)
+[![EasyTier K8s Operator Docker](https://github.com/socoldkiller/EasyTier/actions/workflows/k8s-operator.yml/badge.svg)](https://github.com/socoldkiller/EasyTier/actions/workflows/k8s-operator.yml)
 
 `easytier-k8s` 是一个面向 Kubernetes 的极简、可组合 EasyTier Operator。它只做 **L4 组网连接层**，不重复造轮子（L7 路由/TLS/鉴权交给 `ingress-nginx` / `traefik` / `cert-manager`，集群 DNS 交给 `CoreDNS`）。
 
@@ -15,7 +15,7 @@
 
 ## 单二进制架构
 
-官方容器镜像（`ghcr.io/icewhaletech/easytier-k8s:latest`，原生支持 `linux/amd64` 与 `linux/arm64`）仅包含单个二进制 `easytier-operator` 以及排障用的 `easytier-cli`：
+官方容器镜像（`ghcr.io/socoldkiller/easytier-k8s:latest`，原生支持 `linux/amd64` 与 `linux/arm64`）仅包含单个二进制 `easytier-operator` 以及排障用的 `easytier-cli`：
 
 - **`easytier-operator run`**：运行 `Connector` 和 `Service` 两个控制器，支持两种控制面认证模式：
   - `static`（默认，去中心化）：读取 K8s Secret 中的 `network_name` + `network_secret` / `credential` 与对等节点地址。
@@ -33,7 +33,7 @@
 ```bash
 helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-operator \
   --namespace easytier-system --create-namespace \
-  --set image.repository=ghcr.io/icewhaletech/easytier-k8s \
+  --set image.repository=ghcr.io/socoldkiller/easytier-k8s \
   --set image.tag=latest \
   --set auth.mode=static \
   --set auth.static.networkName=my-k8s-mesh \
@@ -47,7 +47,7 @@ helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-ope
 ```bash
 helm upgrade --install easytier-operator ./easytier-k8s/deploy/helm/easytier-operator \
   --namespace easytier-system --create-namespace \
-  --set image.repository=ghcr.io/icewhaletech/easytier-k8s \
+  --set image.repository=ghcr.io/socoldkiller/easytier-k8s \
   --set image.tag=latest \
   --set auth.mode=central-web \
   --set auth.centralWeb.baseUrl=http://easytier-web.easytier-system.svc.cluster.local:11211 \
