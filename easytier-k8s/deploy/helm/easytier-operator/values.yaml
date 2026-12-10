@@ -1,0 +1,40 @@
+image:
+  repository: ghcr.io/icewhaletech/easytier-k8s
+  tag: latest
+  pullPolicy: IfNotPresent
+
+operator:
+  replicas: 1
+  clusterId: default
+  defaultDnsDomain: et.net.
+  logLevel: info
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+proxyConfig:
+  image: ""
+
+# Control-plane mode: "static" (decentralized Secret) or "central-web" (easytier-web REST)
+auth:
+  mode: static
+  existingSecret: ""
+  static:
+    networkName: "k8s-mesh"
+    networkSecret: ""
+    credential: ""
+    secureMode: "true"
+    peers: "tcp://public.easytier.top:11010"
+    publicServerUrl: ""
+    virtualCidr: ""
+    dnsDomain: "et.net."
+  centralWeb:
+    baseUrl: "http://easytier-web.easytier-system.svc.cluster.local:11211"
+    networkId: ""
+    username: ""
+    password: ""
+    dnsDomain: "et.net."

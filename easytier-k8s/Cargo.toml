@@ -1,0 +1,53 @@
+[package]
+name = "easytier-k8s"
+version = "2.7.1"
+edition.workspace = true
+rust-version.workspace = true
+description = "Minimal Kubernetes Operator and L4 data-plane proxy runtime for EasyTier overlay networks."
+repository = "https://github.com/EasyTier/EasyTier"
+license = "LGPL-3.0"
+
+[lib]
+name = "easytier_k8s"
+path = "src/lib.rs"
+
+[[bin]]
+name = "easytier-operator"
+path = "src/bin/easytier-operator.rs"
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+cidr = { workspace = true, features = ["serde"] }
+clap = { workspace = true, features = ["derive", "env", "string", "unicode", "wrap_help"] }
+dashmap.workspace = true
+easytier = { workspace = true, default-features = true }
+easytier-core = { workspace = true, default-features = true }
+easytier-proto = { workspace = true, features = ["api", "core", "utils"] }
+futures = { workspace = true, features = ["default"] }
+k8s-openapi.workspace = true
+kube.workspace = true
+parking_lot.workspace = true
+# Reuse EasyTier's ring crypto provider; never enable aws-lc-rs.
+reqwest = { workspace = true, features = ["json", "cookies", "rustls-no-provider"] }
+rustls = { workspace = true, features = ["ring", "tls12"] }
+schemars.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+serde_norway.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["fmt", "env-filter"] }
+url = { workspace = true, features = ["serde"] }
+uuid = { workspace = true, features = ["v4", "v5", "serde"] }
+
+[dev-dependencies]
+axum = { workspace = true, features = ["macros"] }
+http = "1"
+http-body-util.workspace = true
+tower = { version = "0.5", features = ["util"] }

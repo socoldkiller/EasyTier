@@ -1,0 +1,162 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: connectors.easytier.io
+spec:
+  group: easytier.io
+  names:
+    kind: Connector
+    plural: connectors
+    shortNames:
+    - cn
+    singular: connector
+  scope: Cluster
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for ConnectorSpec via `CustomResource`
+        properties:
+          spec:
+            description: Cluster-scoped subnet router, exit node, and peer relay resource on the EasyTier network.
+            properties:
+              aclGroups:
+                description: EasyTier ACL groups granted to this Connector's credential.
+                items:
+                  type: string
+                type: array
+              exitNode:
+                default: false
+                description: Advertise this Connector as an EasyTier exit node (`enable_exit_node`).
+                type: boolean
+              hostname:
+                description: Custom EasyTier hostname (defaults to the Connector resource name).
+                nullable: true
+                type: string
+              mtu:
+                description: Optional overlay MTU (valid range 576..=65535).
+                format: uint32
+                minimum: 0.0
+                nullable: true
+                type: integer
+              relay:
+                description: Peer relay configuration for this Connector.
+                nullable: true
+                properties:
+                  enabled:
+                    default: false
+                    description: Allow this Connector to relay data traffic for other peers in the same network.
+                    type: boolean
+                  foreignNetworkRelay:
+                    default: false
+                    description: Allow relaying traffic for foreign networks (`relay_network_whitelist = "*"`).
+                    type: boolean
+                type: object
+              replicas:
+                description: Number of proxy replicas (defaults to 1; multiple replicas provide OSPF HA).
+                format: int32
+                nullable: true
+                type: integer
+              subnetRouter:
+                description: Subnet router configuration advertising cluster or external CIDRs into EasyTier.
+                nullable: true
+                properties:
+                  advertiseRoutes:
+                    description: IPv4 CIDRs advertised as EasyTier `proxy_network` routes (e.g. `10.42.0.0/16`).
+                    items:
+                      type: string
+                    type: array
+                  mappedRoutes:
+                    description: 1:1 NAT mapped proxy routes (`cidr` -> `mappedCidr`), a native EasyTier capability.
+                    items:
+                      properties:
+                        cidr:
+                          description: Real target CIDR reachable from the Connector pod (e.g. `10.96.0.0/12`).
+                          type: string
+                        mappedCidr:
+                          description: Virtual CIDR advertised onto the EasyTier network (e.g. `10.200.0.0/12`).
+                          type: string
+                      required:
+                      - cidr
+                      - mappedCidr
+                      type: object
+                    type: array
+                type: object
+              tun:
+                default: false
+                description: |-
+                  Enable kernel TUN device (`/dev/net/tun` + `NET_ADMIN`/`NET_RAW`).
+                  Defaults to `false`, running in unprivileged `--no-tun` userspace mode.
+                type: boolean
+            type: object
+          status:
+            nullable: true
+            properties:
+              advertisedRoutes:
+                items:
+                  type: string
+                type: array
+              conditions:
+                items:
+                  description: Standard condition entry following Kubernetes API conventions.
+                  properties:
+                    lastTransitionTime:
+                      type: string
+                    message:
+                      type: string
+                    reason:
+                      type: string
+                    status:
+                      type: string
+                    type:
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              credentialId:
+                nullable: true
+                type: string
+              devices:
+                items:
+                  description: Live EasyTier identity reported by a managed proxy Pod.
+                  properties:
+                    fqdn:
+                      nullable: true
+                      type: string
+                    hostname:
+                      nullable: true
+                      type: string
+                    peerId:
+                      format: uint32
+                      minimum: 0.0
+                      nullable: true
+                      type: integer
+                    podName:
+                      type: string
+                    ready:
+                      default: false
+                      type: boolean
+                    virtualIpv4:
+                      nullable: true
+                      type: string
+                  required:
+                  - podName
+                  type: object
+                type: array
+              isExitNode:
+                default: false
+                type: boolean
+            type: object
+        required:
+        - spec
+        title: Connector
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "easytier-operator.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "easytier-operator.name" . }}
+spec:
+  replicas: {{ .Values.operator.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "easytier-operator.name" . }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "easytier-operator.name" . }}
+    spec:
+      serviceAccountName: {{ include "easytier-operator.name" . }}
+      containers:
+        - name: operator
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["easytier-operator", "run"]
+          env:
+            - name: OPERATOR_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: PROXY_IMAGE
+              value: {{ include "easytier-operator.proxyImage" . | quote }}
+            - name: CLUSTER_ID
+              value: {{ .Values.operator.clusterId | quote }}
+            - name: DEFAULT_DNS_DOMAIN
+              value: {{ .Values.operator.defaultDnsDomain | quote }}
+            - name: ET_AUTH_MODE
+              value: {{ .Values.auth.mode | quote }}
+            - name: ET_AUTH_SECRET
+              value: {{ include "easytier-operator.authSecretName" . | quote }}
+            - name: RUST_LOG
+              value: {{ .Values.operator.logLevel | quote }}
+          ports:
+            - name: health
+              containerPort: 9002
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.operator.resources | nindent 12 }}

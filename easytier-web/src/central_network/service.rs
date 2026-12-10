@@ -124,6 +124,12 @@ pub struct GenerateCredentialReq {
     pub credential_id: Option<String>,
     #[serde(default = "default_true")]
     pub reusable: bool,
+    #[serde(default)]
+    pub acl_groups: Vec<String>,
+    #[serde(default)]
+    pub allow_relay: bool,
+    #[serde(default)]
+    pub allowed_proxy_cidrs: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -198,6 +204,9 @@ pub struct NetworkCredentialInfo {
     pub credential_secret: String,
     pub expiry_unix: i64,
     pub reusable: bool,
+    pub acl_groups: Vec<String>,
+    pub allow_relay: bool,
+    pub allowed_proxy_cidrs: Vec<String>,
     pub online_peers: Vec<TemporaryPeerInfo>,
 }
 
@@ -796,9 +805,9 @@ impl CentralNetworkService {
             secret: random_secret(),
             expiry_unix: chrono::Utc::now().timestamp() + i64::from(request.ttl_seconds),
             grant: CredentialGrant {
-                acl_groups: Vec::new(),
-                allow_relay: false,
-                allowed_proxy_cidrs: Vec::new(),
+                acl_groups: request.acl_groups,
+                allow_relay: request.allow_relay,
+                allowed_proxy_cidrs: request.allowed_proxy_cidrs,
                 reusable: request.reusable,
             },
         });
@@ -1013,6 +1022,9 @@ impl CentralNetworkService {
             credential_secret: credential.secret.clone(),
             expiry_unix: credential.expiry_unix,
             reusable: credential.grant.reusable,
+            acl_groups: credential.grant.acl_groups.clone(),
+            allow_relay: credential.grant.allow_relay,
+            allowed_proxy_cidrs: credential.grant.allowed_proxy_cidrs.clone(),
             online_peers: Vec::new(),
         }
     }
@@ -3142,5 +3154,69 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn generate_credential_supports_optional_grant_fields_and_defaults() {
+        let (service, user_id, _) = service().await;
+        let mut settings = standalone_settings();
+        settings.secure_mode = true;
+        let network = service
+            .create_network(user_id, settings, None)
+            .await
+            .unwrap();
+        let network_id = Uuid::parse_str(&network.network_id).unwrap();
+
+        // Backward-compatible minimal JSON request
+        let minimal_req: GenerateCredentialReq =
+            serde_json::from_str(r#"{"ttl_seconds": 3600}"#).unwrap();
+        let minimal = service
+            .generate_credential(user_id, network_id, minimal_req)
+            .await
+            .unwrap();
+        assert!(minimal.reusable);
+        assert!(minimal.acl_groups.is_empty());
+        assert!(!minimal.allow_relay);
+        assert!(minimal.allowed_proxy_cidrs.is_empty());
+
+        // Scoped grant request for K8s Operator / Connector
+        let scoped = service
+            .generate_credential(
+                user_id,
+                network_id,
+                GenerateCredentialReq {
+                    ttl_seconds: 3600,
+                    credential_id: Some("k8s-connector-main".into()),
+                    reusable: false,
+                    acl_groups: vec!["k8s-prod".into()],
+                    allow_relay: true,
+                    allowed_proxy_cidrs: vec!["10.244.0.0/16".into()],
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(scoped.credential_id, "k8s-connector-main");
+        assert!(!scoped.reusable);
+        assert_eq!(scoped.acl_groups, vec!["k8s-prod"]);
+        assert!(scoped.allow_relay);
+        assert_eq!(scoped.allowed_proxy_cidrs, vec!["10.244.0.0/16"]);
+
+        // Invalid CIDR must be rejected as Invalid (HTTP 400)
+        let err = service
+            .generate_credential(
+                user_id,
+                network_id,
+                GenerateCredentialReq {
+                    ttl_seconds: 3600,
+                    credential_id: Some("k8s-bad-cidr".into()),
+                    reusable: false,
+                    acl_groups: Vec::new(),
+                    allow_relay: false,
+                    allowed_proxy_cidrs: vec!["not-a-cidr".into()],
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CentralNetworkServiceError::Invalid(_)));
     }
 }

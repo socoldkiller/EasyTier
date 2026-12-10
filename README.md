@@ -7,6 +7,7 @@
 [![GitHub Core Actions](https://github.com/EasyTier/EasyTier/actions/workflows/core.yml/badge.svg)](https://github.com/EasyTier/EasyTier/actions/workflows/core.yml)
 [![GitHub GUI Actions](https://github.com/EasyTier/EasyTier/actions/workflows/gui.yml/badge.svg)](https://github.com/EasyTier/EasyTier/actions/workflows/gui.yml)
 [![GitHub Test Actions](https://github.com/EasyTier/EasyTier/actions/workflows/test.yml/badge.svg)](https://github.com/EasyTier/EasyTier/actions/workflows/test.yml)
+[![EasyTier K8s Operator Docker](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml/badge.svg)](https://github.com/IceWhaleTech/EasyTier/actions/workflows/k8s-operator.yml)
 [<img src="https://devin.ai/assets/askdeepwiki.png" alt="Ask DeepWiki" height="20"/>](https://deepwiki.com/EasyTier/EasyTier)
 
 [简体中文](/README_CN.md) | [English](/README.md)
@@ -77,6 +78,9 @@ cargo binstall --git https://github.com/EasyTier/EasyTier.git --version 2.6.4 ea
 This installs `easytier-core` and `easytier-cli` using the repository's metadata, independently of crates.io publication. On Windows, also copy the DLL and driver files from the matching release ZIP beside the installed binaries; binstall only installs executables.
 
 [Install pre-built binary](https://github.com/EasyTier/EasyTier/releases) (Recommended, All platforms supported)
+
+Kubernetes Operator (`easytier-k8s`, GHCR image `ghcr.io/icewhaletech/easytier-k8s:latest`):
+See [easytier-k8s/README.md](./easytier-k8s/README.md) ([简体中文](./easytier-k8s/README_CN.md)) for Helm installation, L4 Service Ingress/Egress, and `Connector` subnet routing.
 
 For a smaller executable, try [easytier-mini](https://github.com/EasyTier/easytier-mini), which supports basic TCP/UDP networking. See its documentation for supported features and usage.
 

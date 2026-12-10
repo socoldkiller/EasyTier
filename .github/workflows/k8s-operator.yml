@@ -1,0 +1,166 @@
+name: EasyTier K8s Operator Docker
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Optional extra image tag (e.g. v0.1.0)'
+        type: string
+        default: ''
+        required: false
+  push:
+    branches: ["main", "develop", "releases/**"]
+    tags: ["v*", "k8s-v*"]
+  pull_request:
+    branches: ["main", "develop"]
+    paths:
+      - "easytier-k8s/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - "easytier/**"
+      - "easytier-core/**"
+      - "easytier-proto/**"
+      - ".github/workflows/k8s-operator.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-bins:
+    name: Build static musl binaries (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Prepare build environment
+        uses: ./.github/actions/prepare-build
+        with:
+          target: ${{ matrix.target }}
+          gui: false
+          pnpm: false
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: k8s-operator-${{ matrix.target }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Run easytier-k8s unit tests
+        if: matrix.arch == 'amd64'
+        run: cargo test --locked -p easytier-k8s --lib
+
+      - name: Build easytier-operator and easytier-cli
+        run: |
+          cargo build --locked --release --target ${{ matrix.target }} \
+            -p easytier --bin easytier-cli \
+            -p easytier-k8s --bin easytier-operator
+          mkdir -p dist/${{ matrix.arch }}
+          cp target/${{ matrix.target }}/release/easytier-cli dist/${{ matrix.arch }}/easytier-cli
+          cp target/${{ matrix.target }}/release/easytier-operator dist/${{ matrix.arch }}/easytier-operator
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: easytier-k8s-bins-${{ matrix.arch }}
+          path: dist/${{ matrix.arch }}/*
+          retention-days: 1
+
+  docker:
+    name: Build and push GHCR container
+    needs: build-bins
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download amd64 binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: easytier-k8s-bins-amd64
+          path: docker_dist/amd64
+
+      - name: Download arm64 binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: easytier-k8s-bins-arm64
+          path: docker_dist/arm64
+
+      - name: Verify binaries
+        run: |
+          chmod +x docker_dist/amd64/* docker_dist/arm64/*
+          ls -lh docker_dist/amd64 docker_dist/arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Smoke-test amd64 container image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: easytier-k8s/Dockerfile
+          target: runtime-prebuilt
+          platforms: linux/amd64
+          load: true
+          tags: easytier-k8s:smoke
+
+      - name: Run container smoke checks
+        run: |
+          docker run --rm easytier-k8s:smoke easytier-operator print-crds | grep -q "kind: CustomResourceDefinition"
+          docker run --rm easytier-k8s:smoke easytier-operator proxy --help
+          docker run --rm easytier-k8s:smoke easytier-cli --version
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare GHCR image tags
+        id: meta
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          IMAGE="ghcr.io/${OWNER}/easytier-k8s"
+          TAGS="${IMAGE}:sha-${GITHUB_SHA::8}"
+          if [[ -n "${{ inputs.image_tag }}" ]]; then
+            TAGS="${TAGS},${IMAGE}:${{ inputs.image_tag }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAGS="${TAGS},${IMAGE}:${GITHUB_REF_NAME},${IMAGE}:latest"
+          elif [[ "${GITHUB_REF_NAME}" == "main" ]]; then
+            TAGS="${TAGS},${IMAGE}:latest,${IMAGE}:main"
+          else
+            SAFE_BRANCH="${GITHUB_REF_NAME//\//-}"
+            TAGS="${TAGS},${IMAGE}:${SAFE_BRANCH}"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "Image tags: ${TAGS}"
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: easytier-k8s/Dockerfile
+          target: runtime-prebuilt
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}

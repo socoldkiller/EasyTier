@@ -1,0 +1,15 @@
+apiVersion: v2
+name: easytier-operator
+description: Minimal Kubernetes Operator for EasyTier overlay networks (L4 Service Ingress/Egress & Connector subnet router)
+type: application
+version: 0.1.0
+appVersion: "2.7.1"
+keywords:
+  - easytier
+  - vpn
+  - mesh
+  - operator
+  - kubernetes
+home: https://github.com/EasyTier/EasyTier
+sources:
+  - https://github.com/EasyTier/EasyTier

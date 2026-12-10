@@ -1,0 +1,125 @@
+use std::net::Ipv4Addr;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::{
+    auth::ProvisionedIdentity,
+    crd::{MappedRouteSpec, ProxyDeviceStatus},
+};
+
+/// Transport protocol for L4 Ingress/Egress proxy rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum L4Protocol {
+    Tcp,
+    Udp,
+}
+
+/// Inbound rule forwarding overlay traffic (`<virtual_ipv4>:<listen_port>`) to a cluster target.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct L4IngressRule {
+    pub protocol: L4Protocol,
+    pub listen_port: u16,
+    pub target_host: String,
+    pub target_port: u16,
+}
+
+/// Destination of an Egress rule on the EasyTier overlay network.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum EgressTarget {
+    PeerIp(Ipv4Addr),
+    PeerFqdn(String),
+}
+
+/// Outbound rule forwarding cluster traffic (`0.0.0.0:<listen_port>`) to a remote EasyTier peer.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct L4EgressRule {
+    pub protocol: L4Protocol,
+    pub listen_port: u16,
+    pub target: EgressTarget,
+    pub target_port: u16,
+}
+
+/// Desired runtime configuration serialized into `<proxy>-config` Secret and consumed
+/// by `easytier-k8s-proxy`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyRuntimeConfig {
+    pub identity: ProvisionedIdentity,
+    pub hostname: String,
+    #[serde(default)]
+    pub static_virtual_ipv4: Option<String>,
+    #[serde(default)]
+    pub tun_enabled: bool,
+    #[serde(default)]
+    pub mtu: Option<u32>,
+    #[serde(default)]
+    pub listeners: Vec<String>,
+    #[serde(default)]
+    pub exit_node: bool,
+    #[serde(default)]
+    pub disable_relay_data: bool,
+    #[serde(default)]
+    pub enable_foreign_relay: bool,
+    #[serde(default)]
+    pub advertise_routes: Vec<String>,
+    #[serde(default)]
+    pub mapped_routes: Vec<MappedRouteSpec>,
+    #[serde(default)]
+    pub l4_ingress: Vec<L4IngressRule>,
+    #[serde(default)]
+    pub l4_egress: Vec<L4EgressRule>,
+}
+
+impl ProxyRuntimeConfig {
+    /// Deterministic SHA-256 hash of immutable boot-level fields only.
+    ///
+    /// Hot-patchable fields (`l4_ingress`, `l4_egress`, `advertise_routes`, `mapped_routes`,
+    /// `exit_node`, `disable_relay_data`) are excluded so route/port updates do not restart Pods.
+    pub fn boot_config_hash(&self) -> String {
+        let boot_tuple = serde_json::json!({
+            "identity": &self.identity,
+            "static_virtual_ipv4": &self.static_virtual_ipv4,
+            "tun_enabled": self.tun_enabled,
+            "mtu": self.mtu,
+            "listeners": &self.listeners,
+        });
+        let mut hasher = Sha256::new();
+        hasher.update(boot_tuple.to_string().as_bytes());
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+}
+
+/// Live state written by each `easytier-k8s-proxy` Pod into its `<proxy>-state` Secret.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyStateReport {
+    pub pod_name: String,
+    pub peer_id: Option<u32>,
+    pub virtual_ipv4: Option<String>,
+    pub hostname: Option<String>,
+    pub fqdn: Option<String>,
+    pub ready: bool,
+    pub updated_at: String,
+}
+
+impl From<ProxyStateReport> for ProxyDeviceStatus {
+    fn from(value: ProxyStateReport) -> Self {
+        Self {
+            pod_name: value.pod_name,
+            peer_id: value.peer_id,
+            virtual_ipv4: value.virtual_ipv4,
+            hostname: value.hostname,
+            fqdn: value.fqdn,
+            ready: value.ready,
+        }
+    }
+}
