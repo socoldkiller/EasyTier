@@ -153,6 +153,7 @@ mod tests {
             operator_namespace: "easytier-system".into(),
             proxy_image: "easytier/easytier-k8s:test".into(),
             cluster_id: "test-cluster".into(),
+            default_tls_secret: None,
             auth_provider: auth,
         });
         (ctx, recorded)

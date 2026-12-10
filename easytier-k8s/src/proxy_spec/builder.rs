@@ -30,6 +30,9 @@ use super::config::{L4Protocol, ProxyRuntimeConfig, ProxyStateReport};
 
 pub const CONFIG_MOUNT_PATH: &str = "/etc/easytier-k8s";
 pub const CONFIG_FILE_NAME: &str = "config.json";
+pub const TLS_MOUNT_PATH: &str = "/etc/easytier-k8s/tls";
+pub const TLS_CERT_FILE: &str = "tls.crt";
+pub const TLS_KEY_FILE: &str = "tls.key";
 pub const HEALTH_PORT: i32 = 9002;
 
 /// Identifying metadata for the Kubernetes resource that owns a managed proxy workload.
@@ -71,6 +74,10 @@ pub fn config_secret_name(base_name: &str) -> String {
 
 pub fn state_secret_name(base_name: &str) -> String {
     format!("{base_name}-state")
+}
+
+pub fn tls_secret_copy_name(base_name: &str) -> String {
+    format!("{base_name}-tls")
 }
 
 pub fn egress_service_name(base_name: &str) -> String {
@@ -224,6 +231,31 @@ pub fn build_state_secret(
     }
 }
 
+pub fn build_tls_secret_copy(
+    operator_ns: &str,
+    base_name: &str,
+    component: &str,
+    parent: &ParentRef,
+    cert_pem: Vec<u8>,
+    key_pem: Vec<u8>,
+) -> Secret {
+    let labels = base_labels(base_name, component, parent);
+    let mut data = BTreeMap::new();
+    data.insert(TLS_CERT_FILE.to_owned(), ByteString(cert_pem));
+    data.insert(TLS_KEY_FILE.to_owned(), ByteString(key_pem));
+    Secret {
+        metadata: object_meta(
+            operator_ns,
+            tls_secret_copy_name(base_name),
+            labels,
+            parent.owner_reference.clone(),
+        ),
+        data: Some(data),
+        type_: Some("kubernetes.io/tls".to_owned()),
+        ..Default::default()
+    }
+}
+
 pub fn parse_state_secret(secret: &Secret) -> Vec<ProxyStateReport> {
     let mut reports = Vec::new();
     if let Some(data) = &secret.data {
@@ -273,6 +305,23 @@ fn build_pod_template(
         ..Default::default()
     }];
 
+    if let Some(tls_secret) = &cfg.tls_secret_name {
+        volume_mounts.push(VolumeMount {
+            name: "tls".to_owned(),
+            mount_path: TLS_MOUNT_PATH.to_owned(),
+            read_only: Some(true),
+            ..Default::default()
+        });
+        volumes.push(Volume {
+            name: "tls".to_owned(),
+            secret: Some(SecretVolumeSource {
+                secret_name: Some(tls_secret.clone()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+
     let security_context = if cfg.tun_enabled {
         volume_mounts.push(VolumeMount {
             name: "dev-net-tun".to_owned(),
@@ -298,8 +347,8 @@ fn build_pod_template(
         Some(SecurityContext {
             allow_privilege_escalation: Some(false),
             capabilities: Some(Capabilities {
+                add: Some(vec!["NET_BIND_SERVICE".to_owned()]),
                 drop: Some(vec!["ALL".to_owned()]),
-                ..Default::default()
             }),
             ..Default::default()
         })
@@ -501,6 +550,7 @@ mod tests {
             mapped_routes: Vec::new(),
             l4_ingress: Vec::new(),
             l4_egress: Vec::new(),
+            tls_secret_name: None,
         }
     }
 
@@ -519,6 +569,7 @@ mod tests {
             listen_port: 80,
             target_host: "10.96.0.10".into(),
             target_port: 80,
+            tls: None,
         });
         assert_eq!(h1, cfg.boot_config_hash());
 

@@ -32,6 +32,10 @@ spec:
               value: {{ .Values.operator.clusterId | quote }}
             - name: DEFAULT_DNS_DOMAIN
               value: {{ .Values.operator.defaultDnsDomain | quote }}
+            {{- if .Values.operator.defaultTlsSecret }}
+            - name: DEFAULT_TLS_SECRET
+              value: {{ .Values.operator.defaultTlsSecret | quote }}
+            {{- end }}
             - name: ET_AUTH_MODE
               value: {{ .Values.auth.mode | quote }}
             - name: ET_AUTH_SECRET

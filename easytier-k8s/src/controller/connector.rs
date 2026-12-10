@@ -150,6 +150,7 @@ async fn apply_connector(
         mapped_routes: mapped_routes.clone(),
         l4_ingress: Vec::new(),
         l4_egress: Vec::new(),
+        tls_secret_name: None,
     };
 
     let parent = ParentRef {

@@ -27,6 +27,10 @@ pub const ANN_ACL_GROUPS: &str = "easytier.io/acl-groups";
 /// Opt-in kernel TUN mode (`"true"` mounts `/dev/net/tun` + `NET_ADMIN`; default `"false"` `--no-tun`).
 pub const ANN_TUN: &str = "easytier.io/tun";
 
+/// Optional TLS Secret name (`<name>` or `<namespace>/<name>`) for native HTTPS termination on port 443.
+/// Set to `"none"` or `"false"` to opt out when `DEFAULT_TLS_SECRET` is configured on the operator.
+pub const ANN_TLS_SECRET: &str = "easytier.io/tls-secret";
+
 /// Egress annotation: target EasyTier peer virtual IPv4 address (e.g. `10.144.0.20`).
 pub const ANN_PEER_IP: &str = "easytier.io/peer-ip";
 

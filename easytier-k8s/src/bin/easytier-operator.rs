@@ -57,6 +57,10 @@ struct Cli {
     #[arg(long, env = "DEFAULT_DNS_DOMAIN", default_value = "et.net.")]
     default_dns_domain: String,
 
+    /// Optional cluster-wide default TLS Secret (`<name>` or `<namespace>/<name>`) for Service HTTPS termination.
+    #[arg(long, env = "DEFAULT_TLS_SECRET")]
+    default_tls_secret: Option<String>,
+
     /// Control-plane mode (`static` decentralized Secret or `central-web` easytier-web API).
     #[arg(long, env = "ET_AUTH_MODE", value_enum, default_value = "static")]
     auth_mode: AuthMode,
@@ -159,6 +163,10 @@ async fn main() -> anyhow::Result<()> {
         operator_namespace: cli.operator_namespace.clone(),
         proxy_image: cli.proxy_image.clone(),
         cluster_id: cli.cluster_id.clone(),
+        default_tls_secret: cli
+            .default_tls_secret
+            .clone()
+            .filter(|s| !s.trim().is_empty()),
         auth_provider,
     });
 

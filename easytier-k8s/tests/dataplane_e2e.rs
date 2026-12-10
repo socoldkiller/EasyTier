@@ -70,6 +70,7 @@ fn build_node_config(
         mapped_routes: Vec::new(),
         l4_ingress: Vec::new(),
         l4_egress: Vec::new(),
+        tls_secret_name: None,
     }
 }
 
@@ -188,6 +189,7 @@ async fn two_node_secure_overlay_l4_and_connector_e2e() {
             listen_port: ingress_svc_port,
             target_host: "127.0.0.1".to_owned(),
             target_port: backend_port,
+            tls: None,
         }])
         .await
         .unwrap();

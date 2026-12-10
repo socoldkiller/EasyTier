@@ -16,6 +16,14 @@ pub enum L4Protocol {
     Udp,
 }
 
+/// Optional TLS termination settings for an inbound TCP listener.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TlsTerminationConfig {
+    pub cert_path: String,
+    pub key_path: String,
+}
+
 /// Inbound rule forwarding overlay traffic (`<virtual_ipv4>:<listen_port>`) to a cluster target.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +32,8 @@ pub struct L4IngressRule {
     pub listen_port: u16,
     pub target_host: String,
     pub target_port: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls: Option<TlsTerminationConfig>,
 }
 
 /// Destination of an Egress rule on the EasyTier overlay network.
@@ -73,6 +83,9 @@ pub struct ProxyRuntimeConfig {
     pub l4_ingress: Vec<L4IngressRule>,
     #[serde(default)]
     pub l4_egress: Vec<L4EgressRule>,
+    /// Optional TLS Secret name (in `operator_namespace`) mounted at `/etc/easytier-k8s/tls`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_secret_name: Option<String>,
 }
 
 impl ProxyRuntimeConfig {
@@ -87,6 +100,7 @@ impl ProxyRuntimeConfig {
             "tun_enabled": self.tun_enabled,
             "mtu": self.mtu,
             "listeners": &self.listeners,
+            "tls_secret_name": &self.tls_secret_name,
         });
         let mut hasher = Sha256::new();
         hasher.update(boot_tuple.to_string().as_bytes());

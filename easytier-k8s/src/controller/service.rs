@@ -16,12 +16,18 @@ use kube::{
 use crate::{
     auth::IdentityRequest,
     crd::annotations::{
-        ANN_ACL_GROUPS, ANN_EXPOSE, ANN_HOSTNAME, ANN_PEER_FQDN, ANN_PEER_IP, ANN_TUN,
-        ANN_VIRTUAL_IP, FIELD_MANAGER, FINALIZER, LOAD_BALANCER_CLASS, parse_acl_groups,
+        ANN_ACL_GROUPS, ANN_EXPOSE, ANN_HOSTNAME, ANN_PEER_FQDN, ANN_PEER_IP, ANN_TLS_SECRET,
+        ANN_TUN, ANN_VIRTUAL_IP, FIELD_MANAGER, FINALIZER, LOAD_BALANCER_CLASS, parse_acl_groups,
     },
     proxy_spec::{
-        builder::{ParentRef, build_egress_backing_service, egress_service_name, sanitize_name},
-        config::{EgressTarget, L4EgressRule, L4IngressRule, L4Protocol, ProxyRuntimeConfig},
+        builder::{
+            ParentRef, TLS_CERT_FILE, TLS_KEY_FILE, TLS_MOUNT_PATH, build_egress_backing_service,
+            egress_service_name, sanitize_name,
+        },
+        config::{
+            EgressTarget, L4EgressRule, L4IngressRule, L4Protocol, ProxyRuntimeConfig,
+            TlsTerminationConfig,
+        },
     },
 };
 
@@ -129,6 +135,39 @@ pub async fn reconcile_service(
     .await
 }
 
+fn parse_tls_secret_ref(
+    anns: Option<&BTreeMap<String, String>>,
+    default_tls_secret: Option<&str>,
+) -> Option<String> {
+    if let Some(raw) = anns.and_then(|a| a.get(ANN_TLS_SECRET)) {
+        let trimmed = raw.trim();
+        if trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case("none")
+            || trimmed.eq_ignore_ascii_case("false")
+        {
+            return None;
+        }
+        return Some(trimmed.to_owned());
+    }
+    default_tls_secret
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn select_tls_backend_port(rules: &[L4IngressRule]) -> Option<u16> {
+    rules
+        .iter()
+        .find(|r| r.protocol == L4Protocol::Tcp && r.target_port == 80)
+        .or_else(|| {
+            rules
+                .iter()
+                .find(|r| r.protocol == L4Protocol::Tcp && r.target_port != 443)
+        })
+        .or_else(|| rules.iter().find(|r| r.protocol == L4Protocol::Tcp))
+        .map(|r| r.target_port)
+}
+
 async fn apply_ingress_service(
     svc: Arc<Service>,
     ctx: Arc<OperatorContext>,
@@ -148,7 +187,7 @@ async fn apply_ingress_service(
         return Ok(Action::requeue(Duration::from_secs(5)));
     };
 
-    let l4_ingress: Vec<L4IngressRule> = spec
+    let mut l4_ingress: Vec<L4IngressRule> = spec
         .ports
         .as_deref()
         .unwrap_or(&[])
@@ -161,10 +200,50 @@ async fn apply_ingress_service(
             listen_port: p.port as u16,
             target_host: cluster_ip.to_owned(),
             target_port: p.port as u16,
+            tls: None,
         })
         .collect();
 
     let base_name = service_base_name(&ns, &name);
+    let parent = ParentRef {
+        kind: "Service".to_owned(),
+        name: name.clone(),
+        namespace: Some(ns.clone()),
+        owner_reference: None,
+    };
+
+    let tls_secret_name =
+        if let Some(secret_ref) = parse_tls_secret_ref(anns, ctx.default_tls_secret.as_deref()) {
+            if let Some(backend_port) = select_tls_backend_port(&l4_ingress) {
+                let mounted_secret = ctx
+                    .reconcile_tls_secret(&secret_ref, &ns, &base_name, "service-ingress", &parent)
+                    .await?;
+                let tls_cfg = TlsTerminationConfig {
+                    cert_path: format!("{TLS_MOUNT_PATH}/{TLS_CERT_FILE}"),
+                    key_path: format!("{TLS_MOUNT_PATH}/{TLS_KEY_FILE}"),
+                };
+                if let Some(existing_443) = l4_ingress
+                    .iter_mut()
+                    .find(|r| r.protocol == L4Protocol::Tcp && r.listen_port == 443)
+                {
+                    existing_443.tls = Some(tls_cfg);
+                } else {
+                    l4_ingress.push(L4IngressRule {
+                        protocol: L4Protocol::Tcp,
+                        listen_port: 443,
+                        target_host: cluster_ip.to_owned(),
+                        target_port: backend_port,
+                        tls: Some(tls_cfg),
+                    });
+                }
+                Some(mounted_secret)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
     let hostname = anns
         .and_then(|a| a.get(ANN_HOSTNAME))
         .cloned()
@@ -200,13 +279,7 @@ async fn apply_ingress_service(
         mapped_routes: Vec::new(),
         l4_ingress,
         l4_egress: Vec::new(),
-    };
-
-    let parent = ParentRef {
-        kind: "Service".to_owned(),
-        name: name.clone(),
-        namespace: Some(ns.clone()),
-        owner_reference: None,
+        tls_secret_name,
     };
 
     let devices = ctx
@@ -304,6 +377,7 @@ async fn apply_egress_service(
         mapped_routes: Vec::new(),
         l4_ingress: Vec::new(),
         l4_egress: l4_egress.clone(),
+        tls_secret_name: None,
     };
 
     let parent = ParentRef {
