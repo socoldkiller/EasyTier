@@ -112,6 +112,26 @@ impl ProxyRuntimeConfig {
     }
 }
 
+/// Lightweight peer observation snapshot included in a proxy Pod's state report.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerSnapshot {
+    pub peer_id: u32,
+    pub network_name: String,
+    pub hostname: String,
+    pub virtual_ipv4: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fqdn: String,
+    pub cost: String,
+    pub latency: String,
+    pub loss: String,
+    pub tunnel: String,
+    pub nat_type: String,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proxy_cidrs: Vec<String>,
+}
+
 /// Live state written by each `easytier-k8s-proxy` Pod into its `<proxy>-state` Secret.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -123,6 +143,8 @@ pub struct ProxyStateReport {
     pub fqdn: Option<String>,
     pub ready: bool,
     pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub peers: Vec<PeerSnapshot>,
 }
 
 impl From<ProxyStateReport> for ProxyDeviceStatus {

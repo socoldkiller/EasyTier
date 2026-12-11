@@ -160,3 +160,124 @@ spec:
     storage: true
     subresources:
       status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: easytierpeers.easytier.io
+spec:
+  group: easytier.io
+  names:
+    kind: EasyTierPeer
+    plural: easytierpeers
+    shortNames:
+    - etpeer
+    singular: easytierpeer
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.hostname
+      name: Hostname
+      type: string
+    - jsonPath: .status.virtualIpv4
+      name: IP
+      type: string
+    - jsonPath: .status.cost
+      name: Cost
+      type: string
+    - jsonPath: .status.latency
+      name: Latency
+      type: string
+    - jsonPath: .status.loss
+      name: Loss
+      type: string
+    - jsonPath: .status.tunnel
+      name: Tunnel
+      type: string
+    - jsonPath: .status.natType
+      name: NAT
+      type: string
+    - jsonPath: .status.version
+      name: Version
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for EasyTierPeerSpec via `CustomResource`
+        properties:
+          spec:
+            description: |-
+              Cluster-scoped read-only observation resource representing a live EasyTier mesh peer.
+
+              Populated automatically by `easytier-operator` from embedded proxy state reports so users
+              can inspect the mesh natively via `kubectl get etpeer` without plugins or `kubectl exec`.
+            properties:
+              networkName:
+                default: ''
+                description: EasyTier network name this peer belongs to.
+                type: string
+              peerId:
+                description: EasyTier peer identifier within the overlay network.
+                format: uint32
+                minimum: 0.0
+                type: integer
+            required:
+            - peerId
+            type: object
+          status:
+            nullable: true
+            properties:
+              cost:
+                default: ''
+                description: Connection path cost (`local`, `p2p`, `relay(2)`, etc.).
+                type: string
+              fqdn:
+                type: string
+              hostname:
+                default: ''
+                type: string
+              latency:
+                default: ''
+                description: Formatted RTT latency (e.g. `0.5ms`, `19.4ms`, `-`).
+                type: string
+              loss:
+                default: ''
+                description: Formatted packet loss rate (e.g. `0.0%`, `-`).
+                type: string
+              natType:
+                default: ''
+                description: Detected NAT type (`PortRestricted`, `Symmetric`, `FullCone`, etc.).
+                type: string
+              proxyCidrs:
+                description: Subnet CIDRs advertised by this peer.
+                items:
+                  type: string
+                type: array
+              reporterPod:
+                description: Managed proxy Pod that reported this peer snapshot.
+                type: string
+              tunnel:
+                default: ''
+                description: Active tunnel protocol (`tcp`, `udp`, `wg`, `quic`, `-`).
+                type: string
+              updatedAt:
+                type: string
+              version:
+                default: ''
+                description: EasyTier binary version reported by this peer.
+                type: string
+              virtualIpv4:
+                default: ''
+                type: string
+            type: object
+        required:
+        - spec
+        title: EasyTierPeer
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

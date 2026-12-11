@@ -1,5 +1,6 @@
 pub mod annotations;
 pub mod connector;
+pub mod peer;
 
 use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 use kube::CustomResourceExt;
@@ -10,6 +11,7 @@ pub use connector::{
     Connector, ConnectorRelaySpec, ConnectorSpec, ConnectorStatus, MappedRouteSpec,
     SubnetRouterSpec,
 };
+pub use peer::{EasyTierPeer, EasyTierPeerSpec, EasyTierPeerStatus};
 
 /// Standard condition entry following Kubernetes API conventions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -64,7 +66,7 @@ pub struct ProxyDeviceStatus {
 
 /// Returns all EasyTier Kubernetes CustomResourceDefinitions.
 pub fn all_crds() -> Vec<CustomResourceDefinition> {
-    vec![Connector::crd()]
+    vec![Connector::crd(), EasyTierPeer::crd()]
 }
 
 /// Renders all CRDs as a YAML document stream.
@@ -86,21 +88,29 @@ mod tests {
     #[test]
     fn connector_crd_generates_valid_openapi_schema() {
         let crds = all_crds();
-        assert_eq!(crds.len(), 1);
+        assert_eq!(crds.len(), 2);
         assert_eq!(
             crds[0].metadata.name.as_deref(),
             Some("connectors.easytier.io")
         );
-        assert_eq!(crds[0].spec.group, annotations::API_GROUP);
-        assert!(
-            crds[0].spec.versions[0]
-                .schema
-                .as_ref()
-                .and_then(|s| s.open_api_v3_schema.as_ref())
-                .is_some()
+        assert_eq!(
+            crds[1].metadata.name.as_deref(),
+            Some("easytierpeers.easytier.io")
         );
+        for crd in &crds {
+            assert_eq!(crd.spec.group, annotations::API_GROUP);
+            assert!(
+                crd.spec.versions[0]
+                    .schema
+                    .as_ref()
+                    .and_then(|s| s.open_api_v3_schema.as_ref())
+                    .is_some()
+            );
+        }
         let yaml = render_crds_yaml().expect("render CRD YAML");
         assert!(yaml.contains("kind: Connector"));
+        assert!(yaml.contains("kind: EasyTierPeer"));
+        assert!(yaml.contains("- etpeer"));
         assert!(!yaml.to_ascii_lowercase().contains("tailnet"));
     }
 

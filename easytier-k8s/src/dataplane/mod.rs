@@ -3,16 +3,21 @@ pub mod l4_proxy;
 pub mod state_reporter;
 
 use std::{
+    collections::HashMap,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Context;
+use easytier::proto::{
+    api::instance::{NodeInfo, PeerInfo},
+    common::{Ipv4Inet as PbIpv4Inet, NatType, StunInfo},
+};
 use kube::Client;
 use tokio_util::sync::CancellationToken;
 
-use crate::proxy_spec::config::{ProxyRuntimeConfig, ProxyStateReport};
+use crate::proxy_spec::config::{PeerSnapshot, ProxyRuntimeConfig, ProxyStateReport};
 
 use self::{
     core_runner::{EmbeddedCoreDriver, PortForwardSpec, format_fqdn, parse_node_ipv4},
@@ -87,12 +92,16 @@ pub async fn run_proxy_supervisor(
     .await;
 
     let mut tick = tokio::time::interval(Duration::from_secs(3));
+    let mut tick_count: u64 = 0;
+    let mut cached_peers: Vec<PeerSnapshot> = Vec::new();
     let mut last_reported: Option<ProxyStateReport> = None;
+    let mut last_peer_report_at: Option<Instant> = None;
 
     loop {
         tokio::select! {
             _ = cancel.cancelled() => break,
             _ = tick.tick() => {
+                tick_count = tick_count.wrapping_add(1);
                 // 1. Check mounted config Secret for hot updates
                 if let Ok(next_cfg) = load_config(&opts.config_path) && next_cfg != current_cfg {
                     let next_boot_hash = next_cfg.boot_config_hash();
@@ -151,6 +160,16 @@ pub async fn run_proxy_supervisor(
                     let ready = virtual_ipv4.is_some();
                     health.set_ready(ready);
 
+                    if ready && (cached_peers.is_empty() || tick_count.is_multiple_of(5)) {
+                        cached_peers = collect_peer_snapshots(
+                            &driver,
+                            &info,
+                            &effective_hostname,
+                            &current_cfg,
+                        )
+                        .await;
+                    }
+
                     let fqdn = format_fqdn(&effective_hostname, &current_cfg.identity.dns_domain);
                     let report = ProxyStateReport {
                         pod_name: opts.pod_name.clone(),
@@ -160,16 +179,25 @@ pub async fn run_proxy_supervisor(
                         fqdn: Some(fqdn),
                         ready,
                         updated_at: chrono::Utc::now().to_rfc3339(),
+                        peers: cached_peers.clone(),
                     };
 
-                    let changed = last_reported.as_ref().is_none_or(|prev| {
+                    let identity_changed = last_reported.as_ref().is_none_or(|prev| {
                         prev.peer_id != report.peer_id
                             || prev.virtual_ipv4 != report.virtual_ipv4
                             || prev.hostname != report.hostname
                             || prev.ready != report.ready
                     });
+                    let topology_changed = last_reported.as_ref().is_some_and(|prev| {
+                        peer_topology_changed(&prev.peers, &report.peers)
+                    });
+                    let metrics_refresh = last_peer_report_at
+                        .is_none_or(|t| t.elapsed() >= Duration::from_secs(30))
+                        && last_reported
+                            .as_ref()
+                            .is_some_and(|prev| prev.peers != report.peers);
 
-                    if changed
+                    if (identity_changed || topology_changed || metrics_refresh)
                         && let (Some(client), Some(secret_name)) =
                             (&kube_client, &opts.state_secret)
                     {
@@ -180,6 +208,7 @@ pub async fn run_proxy_supervisor(
                             tracing::warn!(?err, secret_name, "failed to patch proxy state Secret");
                         } else {
                             last_reported = Some(report);
+                            last_peer_report_at = Some(Instant::now());
                         }
                     }
                 }
@@ -190,4 +219,144 @@ pub async fn run_proxy_supervisor(
     l4_ingress.shutdown().await;
     let _ = driver.shutdown().await;
     Ok(())
+}
+
+fn format_nat_type(stun: Option<&StunInfo>) -> String {
+    let raw = stun.map(|s| s.udp_nat_type).unwrap_or(0);
+    NatType::try_from(raw)
+        .map(|n| format!("{n:?}"))
+        .unwrap_or_else(|_| "Unknown".to_owned())
+}
+
+fn extract_route_ipv4(inet: Option<&PbIpv4Inet>) -> Option<String> {
+    inet.and_then(|v| v.address)
+        .map(|a| Ipv4Addr::from(a.addr).to_string())
+}
+
+fn peer_topology_changed(prev: &[PeerSnapshot], next: &[PeerSnapshot]) -> bool {
+    if prev.len() != next.len() {
+        return true;
+    }
+    prev.iter().zip(next.iter()).any(|(a, b)| {
+        a.peer_id != b.peer_id
+            || a.hostname != b.hostname
+            || a.virtual_ipv4 != b.virtual_ipv4
+            || a.cost != b.cost
+            || a.tunnel != b.tunnel
+            || a.nat_type != b.nat_type
+            || a.version != b.version
+            || a.proxy_cidrs != b.proxy_cidrs
+    })
+}
+
+async fn collect_peer_snapshots(
+    driver: &EmbeddedCoreDriver,
+    my_info: &NodeInfo,
+    effective_hostname: &str,
+    cfg: &ProxyRuntimeConfig,
+) -> Vec<PeerSnapshot> {
+    let mut snapshots = Vec::new();
+    let network_name = cfg.identity.network_name.clone();
+    let dns_domain = &cfg.identity.dns_domain;
+
+    if let Some(my_ip) = parse_node_ipv4(my_info) {
+        snapshots.push(PeerSnapshot {
+            peer_id: my_info.peer_id,
+            network_name: network_name.clone(),
+            hostname: effective_hostname.to_owned(),
+            virtual_ipv4: my_ip.to_string(),
+            fqdn: format_fqdn(effective_hostname, dns_domain),
+            cost: "local".to_owned(),
+            latency: "-".to_owned(),
+            loss: "-".to_owned(),
+            tunnel: "-".to_owned(),
+            nat_type: format_nat_type(my_info.stun_info.as_ref()),
+            version: my_info.version.clone(),
+            proxy_cidrs: my_info.proxy_cidrs.clone(),
+        });
+    }
+
+    let peer_resp = driver.list_peers().await.ok();
+    let peer_map: HashMap<u32, &PeerInfo> = peer_resp
+        .as_ref()
+        .map(|r| r.peer_infos.iter().map(|p| (p.peer_id, p)).collect())
+        .unwrap_or_default();
+
+    if let Ok(route_resp) = driver.list_routes().await {
+        for route in route_resp.routes {
+            if route.peer_id == my_info.peer_id {
+                continue;
+            }
+            let Some(virtual_ipv4) = extract_route_ipv4(route.ipv4_addr.as_ref()) else {
+                continue;
+            };
+            let hostname = if route.hostname.is_empty() {
+                format!("peer-{}", route.peer_id)
+            } else {
+                route.hostname.clone()
+            };
+
+            let active_conns: Vec<_> = peer_map
+                .get(&route.peer_id)
+                .map(|p| p.conns.iter().filter(|c| !c.is_closed).collect())
+                .unwrap_or_default();
+
+            let best_conn = active_conns.iter().copied().min_by_key(|c| {
+                c.stats
+                    .as_ref()
+                    .map(|s| s.latency_us)
+                    .filter(|&us| us > 0)
+                    .unwrap_or(u64::MAX)
+            });
+
+            let cost = if route.cost <= 1 {
+                "p2p".to_owned()
+            } else {
+                format!("relay({})", route.cost)
+            };
+
+            let latency = best_conn
+                .and_then(|c| c.stats.as_ref())
+                .map(|s| s.latency_us)
+                .filter(|&us| us > 0)
+                .map(|us| format!("{:.1}ms", us as f64 / 1000.0))
+                .or_else(|| (route.path_latency > 0).then(|| format!("{}ms", route.path_latency)))
+                .unwrap_or_else(|| "-".to_owned());
+
+            let loss = best_conn
+                .map(|c| format!("{:.1}%", c.loss_rate * 100.0))
+                .unwrap_or_else(|| "-".to_owned());
+
+            let mut tunnels: Vec<&str> = active_conns
+                .iter()
+                .filter_map(|c| c.tunnel.as_ref().map(|t| t.tunnel_type.as_str()))
+                .filter(|t| !t.is_empty())
+                .collect();
+            tunnels.sort_unstable();
+            tunnels.dedup();
+            let tunnel = if tunnels.is_empty() {
+                "-".to_owned()
+            } else {
+                tunnels.join(",")
+            };
+
+            snapshots.push(PeerSnapshot {
+                peer_id: route.peer_id,
+                network_name: network_name.clone(),
+                fqdn: format_fqdn(&hostname, dns_domain),
+                hostname,
+                virtual_ipv4,
+                cost,
+                latency,
+                loss,
+                tunnel,
+                nat_type: format_nat_type(route.stun_info.as_ref()),
+                version: route.version,
+                proxy_cidrs: route.proxy_cidrs,
+            });
+        }
+    }
+
+    snapshots.sort_by_key(|s| s.peer_id);
+    snapshots
 }

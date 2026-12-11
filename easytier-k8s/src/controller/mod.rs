@@ -1,5 +1,6 @@
 pub mod connector;
 pub mod context;
+pub mod peer_sync;
 pub mod service;
 
 use std::sync::Arc;
@@ -8,11 +9,13 @@ use tokio_util::sync::CancellationToken;
 
 pub use context::OperatorContext;
 
-/// Runs both Kubernetes controllers (`Connector` and `Service`) concurrently until `cancel` triggers.
+/// Runs all Kubernetes controllers (`Connector`, `Service`, and `EasyTierPeer` sync) concurrently
+/// until `cancel` triggers.
 pub async fn run_all_controllers(ctx: Arc<OperatorContext>, cancel: CancellationToken) {
     tokio::join!(
         connector::run(ctx.clone(), cancel.clone()),
-        service::run(ctx, cancel),
+        service::run(ctx.clone(), cancel.clone()),
+        peer_sync::run(ctx, cancel),
     );
 }
 
@@ -169,6 +172,7 @@ mod tests {
             fqdn: Some("cluster-router.et.net".into()),
             ready: true,
             updated_at: "2026-12-10T00:00:00Z".into(),
+            peers: Vec::new(),
         };
         let (ctx, recorded) = build_mock_context(Some(report));
 
@@ -222,6 +226,7 @@ mod tests {
             fqdn: Some("default-web.et.net".into()),
             ready: true,
             updated_at: "2026-12-10T00:00:00Z".into(),
+            peers: Vec::new(),
         };
         let (ctx, recorded) = build_mock_context(Some(report));
 
